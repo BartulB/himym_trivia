@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HIMYM Trivia</title>
+<style>
+  :root {
+    --bg: #f6f4ef;
+    --card: #ffffff;
+    --ink: #1f1d1a;
+    --muted: #6b675f;
+    --accent: #2b4a8b;
+    --accent-ink: #ffffff;
+    --border: #e3ddd0;
+    --badge: #f0e9d6;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    line-height: 1.5; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 24px 16px 64px; }
+  header { display: flex; flex-direction: column; gap: 12px; margin-bottom: 20px; }
+  h1 { margin: 0; font-size: 1.6rem; letter-spacing: -0.01em; }
+  .subtitle { color: var(--muted); font-size: 0.9rem; }
+  .tabs { display: flex; gap: 8px; }
+  .tab { background: var(--card); border: 1px solid var(--border); color: var(--ink);
+    padding: 8px 14px; border-radius: 999px; cursor: pointer; font-size: 0.95rem; }
+  .tab.active { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .view { display: none; }
+  .view.active { display: block; }
+
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 20px; box-shadow: 0 1px 0 rgba(0,0,0,0.02); }
+  .badge { display: inline-block; background: var(--badge); color: #6a5a2a;
+    padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 600;
+    letter-spacing: 0.02em; margin-bottom: 10px; }
+  .question { font-size: 1.15rem; font-weight: 500; }
+  .answer { margin-top: 14px; padding: 12px 14px; background: #f1efe7; border-radius: 8px;
+    font-size: 1.05rem; color: #2b2b2b; }
+  .answer.hidden { display: none; }
+  .actions { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
+  button.action { background: var(--accent); color: var(--accent-ink); border: 0;
+    padding: 10px 16px; border-radius: 8px; cursor: pointer; font-size: 0.95rem; }
+  button.action.secondary { background: #ffffff; color: var(--ink); border: 1px solid var(--border); }
+  button.action:hover { filter: brightness(1.05); }
+
+  .filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  .filters label { font-size: 0.85rem; color: var(--muted); }
+  .filters select { padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border);
+    background: var(--card); font-size: 0.9rem; }
+  .count { color: var(--muted); font-size: 0.85rem; margin-bottom: 12px; }
+  .list { display: flex; flex-direction: column; gap: 10px; }
+  .item { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+  .item .q { font-weight: 500; }
+  .item .a { color: #444; margin-top: 6px; font-size: 0.95rem; }
+  .item .meta { margin-top: 8px; font-size: 0.78rem; color: var(--muted); display: flex; gap: 10px; flex-wrap: wrap; }
+  .item .meta a { color: var(--accent); text-decoration: none; }
+  .item .meta a:hover { text-decoration: underline; }
+
+  @media (max-width: 480px) {
+    h1 { font-size: 1.35rem; }
+    .question { font-size: 1.05rem; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>How I Met Your Mother — Trivia</h1>
+    <div class="subtitle"><span id="totalCount">0</span> questions loaded</div>
+    <div class="tabs">
+      <button class="tab active" data-view="random">Random</button>
+      <button class="tab" data-view="list">All Questions</button>
+    </div>
+  </header>
+
+  <section id="view-random" class="view active">
+    <div class="card">
+      <div id="rEpisode" class="badge" style="display:none"></div>
+      <div id="rQuestion" class="question">Loading…</div>
+      <div id="rAnswer" class="answer hidden"></div>
+      <div class="actions">
+        <button id="btnShow" class="action">Show Answer</button>
+        <button id="btnNext" class="action secondary">Next Question</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="view-list" class="view">
+    <div class="filters">
+      <label>Season
+        <select id="filterSeason"><option value="">Any</option></select>
+      </label>
+      <label>Episode
+        <select id="filterEpisode"><option value="">Any</option></select>
+      </label>
+    </div>
+    <div id="listCount" class="count"></div>
+    <div id="list" class="list"></div>
+  </section>
+</div>
+
+<script src="data.js"></script>
+<script>
+  const $ = (id) => document.getElementById(id);
+
+  document.getElementById('totalCount').textContent = QUESTIONS.length;
+
+  // --- Tabs ---
+  document.querySelectorAll('.tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b === btn));
+      const view = btn.dataset.view;
+      document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+      $('view-' + view).classList.add('active');
+    });
+  });
+
+  // --- Random view ---
+  let currentIndex = -1;
+
+  function pickRandom() {
+    if (QUESTIONS.length <= 1) return 0;
+    let i;
+    do { i = Math.floor(Math.random() * QUESTIONS.length); } while (i === currentIndex);
+    return i;
+  }
+
+  function renderRandom() {
+    currentIndex = pickRandom();
+    const q = QUESTIONS[currentIndex];
+    $('rQuestion').textContent = q.question;
+    $('rAnswer').textContent = q.answer;
+    $('rAnswer').classList.add('hidden');
+    $('btnShow').style.display = '';
+    const ep = $('rEpisode');
+    if (q.season != null && q.episode != null) {
+      ep.textContent = `S${q.season} · E${q.episode}`;
+      ep.style.display = '';
+    } else {
+      ep.style.display = 'none';
+    }
+  }
+
+  $('btnShow').addEventListener('click', () => {
+    $('rAnswer').classList.remove('hidden');
+    $('btnShow').style.display = 'none';
+  });
+  $('btnNext').addEventListener('click', renderRandom);
+
+  renderRandom();
+
+  // --- List view ---
+  const seasons = [...new Set(QUESTIONS.map(q => q.season).filter(s => s != null))].sort((a, b) => a - b);
+  const seasonSel = $('filterSeason');
+  seasons.forEach(s => {
+    const opt = document.createElement('option');
+    opt.value = String(s);
+    opt.textContent = `Season ${s}`;
+    seasonSel.appendChild(opt);
+  });
+
+  function updateEpisodeOptions() {
+    const epSel = $('filterEpisode');
+    const sVal = seasonSel.value;
+    epSel.innerHTML = '<option value="">Any</option>';
+    if (!sVal) { epSel.disabled = true; return; }
+    epSel.disabled = false;
+    const s = Number(sVal);
+    const eps = [...new Set(QUESTIONS.filter(q => q.season === s).map(q => q.episode))]
+      .sort((a, b) => a - b);
+    eps.forEach(e => {
+      const opt = document.createElement('option');
+      opt.value = String(e);
+      opt.textContent = `Episode ${e}`;
+      epSel.appendChild(opt);
+    });
+  }
+
+  function escapeHTML(s) {
+    return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+
+  function renderList() {
+    const sVal = seasonSel.value;
+    const eVal = $('filterEpisode').value;
+    let items = QUESTIONS;
+    if (sVal) {
+      const s = Number(sVal);
+      items = items.filter(q => q.season === s);
+      if (eVal) {
+        const e = Number(eVal);
+        items = items.filter(q => q.episode === e);
+      }
+    }
+    $('listCount').textContent = `Showing ${items.length} of ${QUESTIONS.length} questions`;
+    const html = items.map(q => {
+      const meta = [];
+      if (q.season != null && q.episode != null) meta.push(`S${q.season} · E${q.episode}`);
+      if (q.source) meta.push(`<a href="${escapeHTML(q.source)}" target="_blank" rel="noopener">source</a>`);
+      const metaHtml = meta.length ? `<div class="meta">${meta.join(' · ')}</div>` : '';
+      return `<div class="item">
+        <div class="q">${escapeHTML(q.question)}</div>
+        <div class="a">${escapeHTML(q.answer)}</div>
+        ${metaHtml}
+      </div>`;
+    }).join('');
+    $('list').innerHTML = html;
+  }
+
+  seasonSel.addEventListener('change', () => { updateEpisodeOptions(); renderList(); });
+  $('filterEpisode').addEventListener('change', renderList);
+
+  updateEpisodeOptions();
+  renderList();
+</script>
+</body>
+</html>
